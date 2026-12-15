@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090709" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>IRONSHIFT — Smart Weight Pin App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #090709;
+      color: #f4f4f5;
+      background-image: radial-gradient(circle at 50% -10%, rgba(225, 29, 72, 0.16), transparent 55%);
+      padding-top: var(--safe-top);
+      padding-bottom: calc(5.25rem + var(--safe-bottom));
+      -webkit-tap-highlight-color: transparent;
+    }
+    .glass-card {
+      background: linear-gradient(155deg, rgba(25, 14, 19, 0.94), rgba(13, 10, 13, 0.98));
+      border: 1px solid rgba(225, 29, 72, 0.22);
+    }
+    .crimson-glow {
+      box-shadow: 0 6px 24px rgba(225, 29, 72, 0.28);
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .bottom-nav-safe {
+      padding-bottom: calc(0.5rem + var(--safe-bottom));
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-rose-600 selection:text-white">
+
+  <!-- Sticky Mobile-First Top App Bar -->
+  <header class="sticky top-0 z-30 bg-[#090709]/90 backdrop-blur-md border-b border-rose-500/20">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-rose-600/20 border border-rose-500/40 flex items-center justify-center text-rose-400 font-extrabold text-sm tracking-tight">
+          IS
+        </div>
+        <div>
+          <h1 class="text-base font-extrabold tracking-wide text-white leading-none">
+            IRON<span class="text-rose-500">SHIFT</span>
+          </h1>
+          <p class="text-[11px] text-zinc-400 mt-0.5">Automated Stack Pin</p>
+        </div>
+      </div>
+
+      <!-- Desktop Inline Tab Switcher -->
+      <nav aria-label="Desktop Navigation" class="hidden md:flex items-center gap-1 bg-black/60 p-1 rounded-xl border border-rose-500/20">
+        <button type="button" data-tab="home" onclick="switchTab('home')" class="desk-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">Home</button>
+        <button type="button" data-tab="split" onclick="switchTab('split')" class="desk-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">Split</button>
+        <button type="button" data-tab="coach" onclick="switchTab('coach')" class="desk-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">AI Coach</button>
+        <button type="button" data-tab="profile" onclick="switchTab('profile')" class="desk-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">Profile</button>
+        <button type="button" data-tab="demo" onclick="switchTab('demo')" class="desk-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer">Demo</button>
+      </nav>
+
+      <!-- Live ESP32 & Firebase Connection Pill -->
+      <button
+        type="button"
+        onclick="syncAllFirebase(true)"
+        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/60 border border-rose-500/25 text-[11px] font-semibold text-zinc-200 active:scale-95 transition cursor-pointer"
+        title="Tap to refresh ESP32 device status"
+      >
+        <span id="header-conn-dot" class="w-2 h-2 rounded-full bg-rose-500"></span>
+        <span id="header-conn-text">Device Offline</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main App Viewport -->
+  <div class="max-w-3xl mx-auto px-4 pt-4 space-y-5">
+
+    <!-- Toast / Feedback Banner -->
+    <div id="toast-banner" class="hidden rounded-2xl px-4 py-3 text-xs font-semibold border transition-all"></div>
+
+    <!-- =================================================================== -->
+    <!-- TAB 1: HOME (LIVE SESSION + TODAY'S SPLIT + ANALYTICS UNLOCK)       -->
+    <!-- =================================================================== -->
+    <section id="tab-home" class="app-tab space-y-5">
+      <div class="glass-card rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="live-pulse-dot" class="w-2.5 h-2.5 rounded-full bg-zinc-500"></span>
+            <span id="live-source-badge" class="text-xs font-bold text-zinc-300">Idle • Standby</span>
+          </div>
+          <span id="home-live-timer" class="text-xs font-mono font-bold text-rose-400 bg-rose-500/10 border border-rose-500/25 px-2.5 py-1 rounded-lg">00:00</span>
+        </div>
+
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <h2 id="home-live-machine" class="text-xl font-extrabold text-white">Pec Deck</h2>
+            <p id="home-live-meta" class="text-xs text-zinc-400 mt-0.5">Pin 1 • 20 kg • Drop Set Ready</p>
+            <div class="flex items-center gap-2 mt-3">
+              <span id="home-live-weight" class="px-2.5 py-1 rounded-lg bg-black/60 border border-rose-500/20 text-xs font-bold text-white">20 kg</span>
+              <span id="home-live-pin" class="px-2.5 py-1 rounded-lg bg-black/60 border border-rose-500/20 text-xs font-bold text-rose-300">Pin 1</span>
+            </div>
+          </div>
+
+          <div class="relative w-20 h-20 flex items-center justify-center shrink-0">
+            <svg class="w-20 h-20 -rotate-90" viewBox="0 0 80 80">
+              <circle cx="40" cy="40" r="33" stroke="rgba(255,255,255,0.08)" stroke-width="6" fill="none" />
+              <circle id="home-rep-ring" cx="40" cy="40" r="33" stroke="#e11d48" stroke-width="6" stroke-linecap="round" stroke-dasharray="207.3" stroke-dashoffset="207.3" fill="none" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span id="home-live-reps" class="text-lg font-extrabold text-white leading-none">0</span>
+              <span id="home-live-target" class="text-[10px] text-zinc-400 mt-0.5">/ 12 reps</span>
+            </div>
+          </div>
+        </div>
+
+        <button
+          id="home-toggle-set-btn"
+          type="button"
+          onclick="handleHomeStartWorkoutClick()"
+          class="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold tracking-wide crimson-glow active:scale-[0.99] transition cursor-pointer"
+        >
+          START WORKOUT
+        </button>
+      </div>
+
+      <!-- Today's Split Progress -->
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-extrabold text-white">Today's Split</h3>
+            <p id="home-split-day-label" class="text-xs text-zinc-400">Scheduled stack machines</p>
+          </div>
+          <span id="home-split-pct" class="text-xs font-extrabold text-rose-400">0%</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-black/70 overflow-hidden">
+          <div id="home-split-bar" class="h-full bg-rose-600 transition-all" style="width: 0%"></div>
+        </div>
+        <div id="home-split-checklist" class="space-y-2 pt-1"></div>
+      </div>
+
+      <!-- Analytics Unlock Section -->
+      <div class="glass-card rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-extrabold text-white">Performance & ROM Analytics</h3>
+          <span id="home-analytics-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">0 / 4 sets</span>
+        </div>
+
+        <div id="home-studying-state" class="rounded-2xl bg-black/50 border border-rose-500/15 p-5 text-center space-y-1.5">
+          <p class="text-xs font-bold text-zinc-200">AI is calibrating your baseline velocity & ROM</p>
+          <p class="text-[11px] text-zinc-400">Complete at least 4 sets to unlock progressive overload curves.</p>
+        </div>
+
+        <div id="home-analytics-unlocked" class="hidden space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">Cumulative Volume</span>
+              <span id="stat-total-vol" class="text-lg font-extrabold text-white">0 kg</span>
+            </div>
+            <select id="analytics-machine-select" onchange="renderHomeAnalytics()" class="bg-black/70 border border-rose-500/30 rounded-xl px-3 py-1.5 text-xs font-bold text-white"></select>
+          </div>
+          <div id="analytics-trend-chart" class="rounded-2xl bg-black/40 border border-rose-500/15 p-3"></div>
+          <div id="home-set-quality-list" class="grid grid-cols-2 gap-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 2: SPLIT BUILDER & MACHINE CATALOG                              -->
+    <!-- =================================================================== -->
+    <section id="tab-split" class="app-tab hidden space-y-4">
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-extrabold text-white">Weekly Split</h2>
+          <span id="split-esp-state" class="text-xs text-zinc-400 font-bold">Standby</span>
+        </div>
+        <div id="split-day-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+        <div class="flex items-center justify-between pt-1">
+          <h3 id="split-day-title" class="text-sm font-bold text-rose-300">Monday Workout</h3>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="addMachineCard()" class="px-3 py-1.5 rounded-xl bg-zinc-900 border border-rose-500/30 text-xs font-bold text-white cursor-pointer">+ Add Machine</button>
+            <button type="button" onclick="saveSplitConfigToFirebase()" class="px-3 py-1.5 rounded-xl bg-rose-600 text-xs font-bold text-white cursor-pointer">Save Split</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="split-cards-list" class="space-y-3"></div>
+
+      <!-- Custom Machine Library -->
+      <div class="glass-card rounded-3xl p-5 space-y-3">
+        <h3 class="text-sm font-extrabold text-white">Machine Catalog</h3>
+        <div id="machine-catalog-pills" class="flex flex-wrap gap-1.5"></div>
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <input id="new-machine-name" type="text" placeholder="Machine name" class="col-span-2 bg-black/60 border border-rose-500/25 rounded-xl px-3 py-2 text-xs text-white" />
+          <input id="new-machine-pr" type="number" placeholder="PR (kg)" class="bg-black/60 border border-rose-500/25 rounded-xl px-3 py-2 text-xs text-white" />
+        </div>
+        <button type="button" onclick="addCustomMachine()" class="w-full py-2.5 rounded-xl bg-rose-600/20 border border-rose-500/40 text-rose-200 text-xs font-bold cursor-pointer">Add to Catalog</button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 3: AI COACH                                                     -->
+    <!-- =================================================================== -->
+    <section id="tab-coach" class="app-tab hidden space-y-4">
+      <div class="glass-card rounded-3xl p-5 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-extrabold text-white">AI Velocity Coach</h2>
+          <p class="text-xs text-zinc-400">Auto-tuned recommendations from ToF + MPU6050 sets</p>
+        </div>
+        <span id="coach-data-pill" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">0 sets analyzed</span>
+      </div>
+      <div id="coach-suggestions-list" class="space-y-3"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 4: ATHLETE PROFILE                                              -->
+    <!-- =================================================================== -->
+    <section id="tab-profile" class="app-tab hidden space-y-4">
+      <div class="glass-card rounded-3xl p-5">
+        <h2 id="profile-display-name" class="text-lg font-extrabold text-white">Numan Ansari</h2>
+        <p id="profile-display-sub" class="text-xs text-zinc-400">Hypertrophy • 72 kg Bodyweight</p>
+      </div>
+
+      <form onsubmit="saveUserProfile(event)" class="glass-card rounded-3xl p-5 space-y-4 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-zinc-400 block mb-1">Full Name</label>
+            <input id="prof-name" type="text" class="w-full bg-black/60 border border-rose-500/25 rounded-xl px-3.5 py-2 text-white" />
+          </div>
+          <div>
+            <label class="text-zinc-400 block mb-1">Bodyweight (kg)</label>
+            <input id="prof-weight" type="number" class="w-full bg-black/60 border border-rose-500/25 rounded-xl px-3.5 py-2 text-white" />
+          </div>
+          <div>
+            <label class="text-zinc-400 block mb-1">Experience Level</label>
+            <select id="prof-level" class="w-full bg-black/60 border border-rose-500/25 rounded-xl px-3.5 py-2 text-white">
+              <option value="Beginner">Beginner</option>
+              <option value="Intermediate">Intermediate</option>
+              <option value="Advanced">Advanced</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-zinc-400 block mb-1">Training Goal</label>
+            <select id="prof-goal" class="w-full bg-black/60 border border-rose-500/25 rounded-xl px-3.5 py-2 text-white">
+              <option value="Strength">Strength</option>
+              <option value="Hypertrophy">Hypertrophy</option>
+              <option value="Endurance">Endurance</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="profile-pr-fields" class="grid grid-cols-2 gap-3 pt-2 border-t border-rose-500/15"></div>
+
+        <button type="submit" class="w-full py-3 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold crimson-glow cursor-pointer">
+          Save Profile
+        </button>
+      </form>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- TAB 5: DEMO (REALTIME UPDATE PANEL + LATEST ESP32 VBT SET DATA)     -->
+    <!-- =================================================================== -->
+    <section id="tab-demo" class="app-tab hidden space-y-4">
+      <!-- Realtime Update Panel (1s Live Stream) -->
+      <div class="glass-card rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span id="demo-rt-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+            <h2 class="text-base font-extrabold text-white">Realtime Update</h2>
+          </div>
+          <span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
+            1s Live Stream
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="rounded-2xl bg-black/50 border border-rose-500/20 p-3.5">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">1. No. of Reps</span>
+            <span id="demo-rt-reps" class="text-xl font-extrabold text-white mt-1 block">0 / 15</span>
+            <span id="demo-rt-stage" class="text-[11px] text-zinc-400 mt-0.5 block">Stage 0 • Waiting</span>
+          </div>
+
+          <div class="rounded-2xl bg-black/50 border border-rose-500/20 p-3.5">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">2. Task Queue</span>
+            <span id="demo-rt-queue" class="text-xs font-extrabold text-amber-300 mt-1.5 block">Remove Pin on Settlement</span>
+            <span class="text-[11px] text-zinc-400 mt-1 block">Next queued actuation</span>
+          </div>
+
+          <div class="rounded-2xl bg-black/50 border border-rose-500/20 p-3.5">
+            <span class="text-[10px] uppercase tracking-wider text-zinc-400 block">3. Status of Pin</span>
+            <span id="demo-rt-pin" class="text-sm font-extrabold text-rose-400 mt-1.5 block">REMOVED</span>
+            <span class="text-[11px] text-zinc-400 mt-1 block">Physical motor state</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- VBT Processing Output -->
+      <div class="glass-card rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-extrabold text-white">2. VBT Processing Output</h2>
+            <p id="demo-set-subtitle" class="text-xs text-zinc-400">Fetched live from Firebase <code class="text-rose-300">/workouts</code></p>
+          </div>
+          <button
+            type="button"
+            onclick="syncAllFirebase(true)"
+            class="bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 text-xs font-bold px-3 py-1.5 rounded-xl active:scale-95 transition cursor-pointer"
+          >
+            Refresh
+          </button>
+        </div>
+
+        <div id="demo-vbt-container"></div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- Fixed Mobile Bottom App Navigation Bar (5 Tabs) -->
+  <nav aria-label="Mobile Bottom Navigation" class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0e090c]/95 backdrop-blur-lg border-t border-rose-500/25 bottom-nav-safe">
+    <div class="max-w-md mx-auto grid grid-cols-5 px-1.5 pt-2">
+      <button type="button" data-tab="home" onclick="switchTab('home')" class="mob-tab flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
+        </svg>
+        <span class="text-[10px] font-bold">Home</span>
+      </button>
+
+      <button type="button" data-tab="split" onclick="switchTab('split')" class="mob-tab flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12" />
+        </svg>
+        <span class="text-[10px] font-bold">Split</span>
+      </button>
+
+      <button type="button" data-tab="coach" onclick="switchTab('coach')" class="mob-tab flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2m0 14v2m9-9h-2M5 12H3m14.364-6.364l-1.414 1.414M8.05 15.95l-1.414 1.414m0-11.314l1.414 1.414m8.9 8.9l1.414 1.414M12 8a4 4 0 100 8 4 4 0 000-8z" />
+        </svg>
+        <span class="text-[10px] font-bold">AI Coach</span>
+      </button>
+
+      <button type="button" data-tab="profile" onclick="switchTab('profile')" class="mob-tab flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 7.5a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.25a7.5 7.5 0 0115 0" />
+        </svg>
+        <span class="text-[10px] font-bold">Profile</span>
+      </button>
+
+      <button type="button" data-tab="demo" onclick="switchTab('demo')" class="mob-tab flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m3 6V7m3 10v-4m4 7H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v12a2 2 0 01-2 2z" />
+        </svg>
+        <span class="text-[10px] font-bold">Demo</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const FIREBASE_BASE_URL = 'https://ironshift-a5028-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+    const DAYS_OF_WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const DEFAULT_MACHINES = ['Pec Deck', 'Lat Pulldown', 'Seated Row', 'Leg Extension', 'Shoulder Press', 'Chest Press'];
+
+    const DEFAULT_PROFILE = {
+      name: 'Numan Ansari',
+      weight: 72,
+      level: 'Intermediate',
+      goal: 'Hypertrophy',
+      machines: [...DEFAULT_MACHINES],
+      prs: {
+        'Pec Deck': 45,
+        'Lat Pulldown': 65,
+        'Seated Row': 60,
+        'Leg Extension': 70,
+        'Shoulder Press': 40,
+        'Chest Press': 55
+      }
+    };
+
+    const DEFAULT_SPLIT = {
+      Monday: [
+        { id: 'mon-1', machine: 'Pec Deck', pin: 1, weight: 20, sets: 3, targetReps: 12, completedSets: 1, calibratedRomMm: 340, completed: false },
+        { id: 'mon-2', machine: 'Chest Press', pin: 2, weight: 30, sets: 3, targetReps: 10, completedSets: 0, calibratedRomMm: 380, completed: false }
+      ],
+      Tuesday: [
+        { id: 'tue-1', machine: 'Lat Pulldown', pin: 1, weight: 35, sets: 3, targetReps: 12, completedSets: 0, calibratedRomMm: 420, completed: false },
+        { id: 'tue-2', machine: 'Seated Row', pin: 2, weight: 30, sets: 3, targetReps: 12, completedSets: 0, calibratedRomMm: 360, completed: false }
+      ],
+      Wednesday: [
+        { id: 'wed-1', machine: 'Leg Extension', pin: 1, weight: 40, sets: 4, targetReps: 12, completedSets: 0, calibratedRomMm: 310, completed: false }
+      ],
+      Thursday: [
+        { id: 'thu-1', machine: 'Shoulder Press', pin: 1, weight: 20, sets: 3, targetReps: 12, completedSets: 0, calibratedRomMm: 350, completed: false }
+      ],
+      Friday: [
+        { id: 'fri-1', machine: 'Pec Deck', pin: 1, weight: 25, sets: 3, targetReps: 10, completedSets: 0, calibratedRomMm: 340, completed: false },
+        { id: 'fri-2', machine: 'Lat Pulldown', pin: 2, weight: 40, sets: 3, targetReps: 10, completedSets: 0, calibratedRomMm: 420, completed: false }
+      ],
+      Saturday: [
+        { id: 'sat-1', machine: 'Seated Row', pin: 1, weight: 35, sets: 3, targetReps: 12, completedSets: 0, calibratedRomMm: 360, completed: false }
+      ],
+      Sunday: []
+    };
+
+    let activeTab = 'home';
+    let selectedSplitDay = DAYS_OF_WEEK[(new Date().getDay() + 6) % 7];
+    let splitConfig = JSON.parse(JSON.stringify(DEFAULT_SPLIT));
+    let userProfile = JSON.parse(JSON.stringify(DEFAULT_PROFILE));
+    let workoutLogs = [];
+    let activeSession = { active: false, machine: 'Pec Deck', pin: 1, weightKg: 20, reps: 0, targetReps: 12, startedAt: 0 };
+    let deviceStatus = { online: false, lastSeenServer: 0, uptimeMs: 0, reps: 0, targetReps: 15, stage: 0, taskQueue: 'Remove Pin on Settlement', pinStatus: 'REMOVED' };
+    let lastKnownHeartbeatKey = '';
+    let lastHeartbeatObservedLocalMs = 0;
+    let liveTimerHandle = null;
+    const DEVICE_ONLINE_TIMEOUT_MS = 3500;
+
+    function showToast(msg, type = 'info') {
+      const banner = document.getElementById('toast-banner');
+      if (!banner) return;
+      banner.classList.remove('hidden', 'bg-rose-950/90', 'border-rose-500/40', 'text-rose-100', 'bg-emerald-950/90', 'border-emerald-500/40', 'text-emerald-100');
+      if (type === 'error') {
+        banner.classList.add('bg-rose-950/90', 'border-rose-500/40', 'text-rose-100');
+      } else {
+        banner.classList.add('bg-emerald-950/90', 'border-emerald-500/40', 'text-emerald-100');
+      }
+      banner.textContent = msg;
+      clearTimeout(banner._hideTimer);
+      banner._hideTimer = setTimeout(() => banner.classList.add('hidden'), 3200);
+    }
+
+    async function fbRequest(path, method = 'GET', body = null) {
+      const opts = { method, headers: { 'Content-Type': 'application/json' } };
+      if (body !== null) opts.body = JSON.stringify(body);
+      const res = await fetch(`${FIREBASE_BASE_URL}${path}.json`, opts);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    function switchTab(tabName) {
+      activeTab = tabName;
+      document.querySelectorAll('.app-tab').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById(`tab-${tabName}`);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.desk-tab').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tabName;
+        btn.className = isCurrent
+          ? 'desk-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-rose-600 text-white'
+          : 'desk-tab px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-zinc-400 hover:text-white';
+      });
+
+      document.querySelectorAll('.mob-tab').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tabName;
+        btn.className = isCurrent
+          ? 'mob-tab flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition cursor-pointer text-rose-400 bg-rose-500/10'
+          : 'mob-tab flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl transition cursor-pointer text-zinc-400 hover:text-zinc-200';
+      });
+
+      if (tabName === 'home') renderHomeTab();
+      if (tabName === 'split') renderSplitTab();
+      if (tabName === 'coach') renderCoachTab();
+      if (tabName === 'profile') populateProfileForm();
+      if (tabName === 'demo') renderDemoTab();
+    }
+
+    function buildResponsiveChartSvg(values) {
+      if (!values || values.length < 2) {
+        return '<div class="text-xs text-zinc-500 py-6 text-center">Need at least 2 sets on this machine for a trend curve.</div>';
+      }
+      const w = 320;
+      const h = 110;
+      const pad = 12;
+      const minV = Math.min(...values);
+      const maxV = Math.max(...values);
+      const span = Math.max(1, maxV - minV);
+      const pts = values.map((v, idx) => {
+        const x = pad + (idx / (values.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((v - minV) / span) * (h - pad * 2);
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      return `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-28 overflow-visible">
+          <polyline fill="none" stroke="#e11d48" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />
+        </svg>
+      `;
+    }
+
+    function getAllMachines() {
+      const list = Array.isArray(userProfile.machines) && userProfile.machines.length
+        ? userProfile.machines
+        : DEFAULT_MACHINES;
+      return list;
+    }
+
+    function computeRomQuality(log) {
+      if (log.quality) return log.quality;
+      const rom = Number(log.avgRomMm || 0);
+      if (rom >= 290) return 'PERFECT';
+      if (rom >= 230) return 'GOOD';
+      return 'MEDIUM';
+    }
+
+    function renderHomeTab() {
+      const isLive = Boolean(activeSession && activeSession.active);
+      const pulse = document.getElementById('live-pulse-dot');
+      const badge = document.getElementById('live-source-badge');
+      const toggleBtn = document.getElementById('home-toggle-set-btn');
+
+      if (pulse) {
+        pulse.className = isLive
+          ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping'
+          : 'w-2.5 h-2.5 rounded-full bg-zinc-500';
+      }
+      if (badge) {
+        badge.textContent = isLive ? 'Live • ESP32 Active' : 'Idle • Standby';
+      }
+      if (toggleBtn) {
+        toggleBtn.textContent = isLive ? 'STOP WORKOUT' : 'START WORKOUT';
+      }
+
+      const machineName = activeSession.machine || 'Pec Deck';
+      const pinNum = activeSession.pin || 1;
+      const weightKg = activeSession.weightKg || 20;
+      const reps = Number(activeSession.reps || 0);
+      const targetReps = Number(activeSession.targetReps || 12);
+
+      document.getElementById('home-live-machine').textContent = machineName;
+      document.getElementById('home-live-meta').textContent = `Pin ${pinNum} • ${weightKg} kg • Drop Set Ready`;
+      document.getElementById('home-live-reps').textContent = reps;
+      document.getElementById('home-live-target').textContent = `/ ${targetReps} reps`;
+      document.getElementById('home-live-weight').textContent = `${weightKg} kg`;
+      document.getElementById('home-live-pin').textContent = `Pin ${pinNum}`;
+
+      const ring = document.getElementById('home-rep-ring');
+      if (ring) {
+        const pct = Math.min(1, reps / Math.max(1, targetReps));
+        ring.style.strokeDashoffset = (207.3 * (1 - pct)).toFixed(1);
+      }
+
+      const todayName = DAYS_OF_WEEK[(new Date().getDay() + 6) % 7];
+      const todayCards = splitConfig[todayName] || [];
+      document.getElementById('home-split-day-label').textContent = `${todayName}'s scheduled stack machines`;
+
+      const totalSets = todayCards.reduce((acc, c) => acc + Number(c.sets || 3), 0);
+      const doneSets = todayCards.reduce((acc, c) => acc + Math.min(Number(c.sets || 3), Number(c.completedSets || 0)), 0);
+      const pctDone = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
+
+      document.getElementById('home-split-pct').textContent = `${pctDone}%`;
+      document.getElementById('home-split-bar').style.width = `${pctDone}%`;
+
+      const checklist = document.getElementById('home-split-checklist');
+      if (todayCards.length === 0) {
+        checklist.innerHTML = '<p class="text-xs text-zinc-500">Rest day — no stack machines scheduled today.</p>';
+      } else {
+        checklist.innerHTML = todayCards.map(card => {
+          const done = Number(card.completedSets || 0) >= Number(card.sets || 3);
+          return `
+            <div class="flex items-center justify-between rounded-xl bg-black/45 border border-rose-500/15 px-3 py-2.5 text-xs">
+              <div>
+                <span class="font-bold text-white">${escapeHtml(card.machine)}</span>
+                <span class="text-zinc-400 ml-2">Pin ${card.pin} • ${card.weight} kg</span>
+              </div>
+              <span class="font-bold ${done ? 'text-emerald-400' : 'text-rose-300'}">
+                ${card.completedSets || 0}/${card.sets || 3} sets
+              </span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderHomeAnalytics();
+    }
+
+    function renderHomeAnalytics() {
+      const count = workoutLogs.length;
+      document.getElementById('home-analytics-badge').textContent = `${count} / 4 sets`;
+
+      const studyingEl = document.getElementById('home-studying-state');
+      const unlockedEl = document.getElementById('home-analytics-unlocked');
+
+      if (count < 4) {
+        studyingEl.classList.remove('hidden');
+        unlockedEl.classList.add('hidden');
+        return;
+      }
+
+      studyingEl.classList.add('hidden');
+      unlockedEl.classList.remove('hidden');
+
+      const totalVol = workoutLogs.reduce((sum, l) => sum + (Number(l.weightKg || 0) * Number(l.reps || 0)), 0);
+      document.getElementById('stat-total-vol').textContent = `${Math.round(totalVol)} kg`;
+
+      const selectEl = document.getElementById('analytics-machine-select');
+      const machines = getAllMachines();
+      if (selectEl.options.length !== machines.length) {
+        selectEl.innerHTML = machines.map(m => `<option value="${escapeAttr(m)}">${escapeHtml(m)}</option>`).join('');
+      }
+      const chosenMachine = selectEl.value || machines[0];
+      const machineLogs = workoutLogs.filter(l => (l.machine || 'Pec Deck') === chosenMachine);
+      const vols = machineLogs.map(l => Number(l.weightKg || 0) * Number(l.reps || 0));
+      document.getElementById('analytics-trend-chart').innerHTML = buildResponsiveChartSvg(vols);
+
+      const recent = workoutLogs.slice(-6).reverse();
+      document.getElementById('home-set-quality-list').innerHTML = recent.map((log, i) => {
+        const q = computeRomQuality(log);
+        const badgeCls = q === 'PERFECT'
+          ? 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10'
+          : q === 'GOOD'
+            ? 'text-amber-300 border-amber-500/30 bg-amber-500/10'
+            : 'text-rose-300 border-rose-500/30 bg-rose-500/10';
+        return `
+          <div class="rounded-xl bg-zinc-950/90 border border-rose-500/15 p-2.5 text-[11px] space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white truncate">${escapeHtml(log.machine || 'Set')}</span>
+              <span class="px-1.5 py-0.5 rounded border text-[9px] font-extrabold ${badgeCls}">${q}</span>
+            </div>
+            <div class="text-zinc-400">${log.weightKg || 0}kg × ${log.reps || 0} reps</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function handleHomeStartWorkoutClick() {
+      const isLive = Boolean(activeSession && activeSession.active);
+      const todayName = DAYS_OF_WEEK[(new Date().getDay() + 6) % 7];
+      const firstCard = (splitConfig[todayName] && splitConfig[todayName][0]) || {
+        machine: 'Pec Deck',
+        pin: 1,
+        weight: 20,
+        targetReps: 12
+      };
+
+      const nextSession = isLive
+        ? { ...activeSession, active: false }
+        : {
+            active: true,
+            machine: firstCard.machine,
+            pin: firstCard.pin,
+            weightKg: firstCard.weight,
+            reps: 0,
+            targetReps: firstCard.targetReps,
+            startedAt: Date.now()
+          };
+
+      try {
+        await fbRequest('/activeSession', 'PUT', nextSession);
+        activeSession = nextSession;
+        renderHomeTab();
+        renderSplitTab();
+        showToast(nextSession.active ? `Started ${nextSession.machine} on ESP32` : 'Workout session stopped');
+      } catch (err) {
+        showToast(`Firebase sync error: ${err.message}`, 'error');
+      }
+    }
+
+    function renderSplitTab() {
+      const machines = getAllMachines();
+      const catalogEl = document.getElementById('machine-catalog-pills');
+      if (catalogEl) {
+        catalogEl.innerHTML = machines.map(m => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/60 border border-rose-500/20 text-[11px] text-zinc-200">
+            ${escapeHtml(m)}
+            <button type="button" onclick="removeCustomMachine('${escapeAttr(m)}')" class="text-zinc-500 hover:text-rose-400 font-bold cursor-pointer">×</button>
+          </span>
+        `).join('');
+      }
+
+      const espStateEl = document.getElementById('split-esp-state');
+      if (espStateEl) {
+        espStateEl.textContent = activeSession.active
+          ? `ACTIVE (${activeSession.machine} • ${activeSession.reps || 0} reps)`
+          : 'Standby';
+        espStateEl.className = activeSession.active ? 'text-emerald-400 font-bold' : 'text-zinc-400 font-bold';
+      }
+
+      const pillsEl = document.getElementById('split-day-pills');
+      pillsEl.innerHTML = DAYS_OF_WEEK.map(day => {
+        const active = day === selectedSplitDay;
+        return `
+          <button
+            type="button"
+            onclick="selectSplitDay('${day}')"
+            class="shrink-0 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+              active
+                ? 'bg-rose-600 text-white crimson-glow'
+                : 'bg-black/60 border border-rose-500/20 text-zinc-400 hover:text-white'
+            }"
+          >
+            ${day.slice(0, 3)}
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('split-day-title').textContent = `${selectedSplitDay} Workout`;
+
+      const listEl = document.getElementById('split-cards-list');
+      const cards = splitConfig[selectedSplitDay] || [];
+
+      if (cards.length === 0) {
+        listEl.innerHTML = `
+          <div class="glass-card rounded-3xl p-6 text-center text-xs text-zinc-400">
+            No machines assigned for ${selectedSplitDay}. Tap <strong class="text-rose-300">+ Add Machine</strong> above.
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = cards.map((card, idx) => {
+        const isCardLive = activeSession.active && activeSession.machine === card.machine && Number(activeSession.pin) === Number(card.pin);
+        return `
+          <div class="glass-card rounded-3xl p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <select
+                onchange="updateSplitCardField(${idx}, 'machine', this.value)"
+                class="bg-black/70 border border-rose-500/30 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none"
+              >
+                ${machines.map(m => `<option value="${escapeAttr(m)}" ${m === card.machine ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+              </select>
+              <button
+                type="button"
+                onclick="deleteSplitCard(${idx})"
+                class="text-xs text-zinc-500 hover:text-rose-400 px-2 py-1 cursor-pointer"
+              >
+                Remove
+              </button>
+            </div>
+
+            <div class="grid grid-cols-4 gap-2 text-xs">
+              <div>
+                <label class="text-[10px] text-zinc-400 block mb-1">Pin</label>
+                <input type="number" min="1" max="15" value="${card.pin}" onchange="updateSplitCardField(${idx}, 'pin', Number(this.value))" class="w-full bg-black/60 border border-rose-500/20 rounded-xl px-2.5 py-2 text-white" />
+              </div>
+              <div>
+                <label class="text-[10px] text-zinc-400 block mb-1">Weight (kg)</label>
+                <input type="number" step="2.5" min="0" value="${card.weight}" onchange="updateSplitCardField(${idx}, 'weight', Number(this.value))" class="w-full bg-black/60 border border-rose-500/20 rounded-xl px-2.5 py-2 text-white" />
+              </div>
+              <div>
+                <label class="text-[10px] text-zinc-400 block mb-1">Sets</label>
+                <input type="number" min="1" max="10" value="${card.sets}" onchange="updateSplitCardField(${idx}, 'sets', Number(this.value))" class="w-full bg-black/60 border border-rose-500/20 rounded-xl px-2.5 py-2 text-white" />
+              </div>
+              <div>
+                <label class="text-[10px] text-zinc-400 block mb-1">Reps</label>
+                <input type="number" min="1" max="30" value="${card.targetReps}" onchange="updateSplitCardField(${idx}, 'targetReps', Number(this.value))" class="w-full bg-black/60 border border-rose-500/20 rounded-xl px-2.5 py-2 text-white" />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onclick="triggerCalibration(${idx})"
+                class="bg-zinc-900 hover:bg-zinc-800 border border-rose-500/25 text-zinc-200 text-[11px] font-bold px-3 py-2.5 rounded-xl cursor-pointer"
+              >
+                Calibrate ROM (${card.calibratedRomMm || 350}mm)
+              </button>
+              <button
+                type="button"
+                onclick="toggleCardSetSession(${idx})"
+                class="${isCardLive ? 'bg-zinc-800 border border-rose-500 text-rose-300' : 'bg-rose-600 hover:bg-rose-500 text-white'} text-xs font-extrabold px-4 py-2.5 rounded-xl cursor-pointer"
+              >
+                ${isCardLive ? 'STOP SET' : 'START SET'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function selectSplitDay(day) {
+      selectedSplitDay = day;
+      renderSplitTab();
+    }
+
+    function updateSplitCardField(idx, field, val) {
+      if (!splitConfig[selectedSplitDay] || !splitConfig[selectedSplitDay][idx]) return;
+      splitConfig[selectedSplitDay][idx][field] = val;
+    }
+
+    function addMachineCard() {
+      if (!splitConfig[selectedSplitDay]) splitConfig[selectedSplitDay] = [];
+      const machines = getAllMachines();
+      splitConfig[selectedSplitDay].push({
+        id: `card-${Date.now()}`,
+        machine: machines[0] || 'Pec Deck',
+        pin: 1,
+        weight: 20,
+        sets: 3,
+        targetReps: 12,
+        completedSets: 0,
+        calibratedRomMm: 350,
+        completed: false
+      });
+      renderSplitTab();
+    }
+
+    function deleteSplitCard(idx) {
+      splitConfig[selectedSplitDay].splice(idx, 1);
+      renderSplitTab();
+    }
+
+    async function saveSplitConfigToFirebase() {
+      try {
+        await fbRequest('/splitConfig', 'PUT', splitConfig);
+        renderHomeTab();
+        showToast('Weekly split saved to Firebase!');
+      } catch (err) {
+        showToast(`Failed to save split: ${err.message}`, 'error');
+      }
+    }
+
+    async function triggerCalibration(idx) {
+      const card = splitConfig[selectedSplitDay][idx];
+      if (!card) return;
+      try {
+        await fbRequest('/calibrationCommand', 'PUT', {
+          active: true,
+          machine: card.machine,
+          pin: card.pin,
+          requestedAt: Date.now()
+        });
+        showToast(`Sent ToF ROM calibration trigger for ${card.machine}`);
+      } catch (err) {
+        showToast(`Calibration command failed: ${err.message}`, 'error');
+      }
+    }
+
+    async function toggleCardSetSession(idx) {
+      const card = splitConfig[selectedSplitDay][idx];
+      if (!card) return;
+      const isCardLive = activeSession.active && activeSession.machine === card.machine && Number(activeSession.pin) === Number(card.pin);
+      const nextSession = isCardLive
+        ? { ...activeSession, active: false }
+        : {
+            active: true,
+            machine: card.machine,
+            pin: card.pin,
+            weightKg: card.weight,
+            reps: 0,
+            targetReps: card.targetReps,
+            startedAt: Date.now()
+          };
+      try {
+        await fbRequest('/activeSession', 'PUT', nextSession);
+        activeSession = nextSession;
+        renderHomeTab();
+        renderSplitTab();
+        showToast(nextSession.active ? `Started ${card.machine} set` : `Stopped ${card.machine} set`);
+      } catch (err) {
+        showToast(`Session toggle failed: ${err.message}`, 'error');
+      }
+    }
+
+    async function addCustomMachine() {
+      const nameInput = document.getElementById('new-machine-name');
+      const prInput = document.getElementById('new-machine-pr');
+      const name = (nameInput.value || '').trim();
+      const pr = Number(prInput.value || 0);
+      if (!name) {
+        showToast('Enter a machine name first.', 'error');
+        return;
+      }
+      if (!Array.isArray(userProfile.machines)) userProfile.machines = [...DEFAULT_MACHINES];
+      if (!userProfile.machines.includes(name)) userProfile.machines.push(name);
+      if (!userProfile.prs) userProfile.prs = {};
+      userProfile.prs[name] = pr > 0 ? pr : 25;
+
+      nameInput.value = '';
+      prInput.value = '';
+      try {
+        await fbRequest('/userProfile', 'PUT', userProfile);
+        renderSplitTab();
+        populateProfileForm();
+        showToast(`Added ${name} to machine library`);
+      } catch (err) {
+        showToast(`Could not save machine: ${err.message}`, 'error');
+      }
+    }
+
+    async function removeCustomMachine(name) {
+      userProfile.machines = getAllMachines().filter(m => m !== name);
+      if (userProfile.prs) delete userProfile.prs[name];
+      try {
+        await fbRequest('/userProfile', 'PUT', userProfile);
+        renderSplitTab();
+        populateProfileForm();
+      } catch (err) {
+        showToast(`Failed to remove machine: ${err.message}`, 'error');
+      }
+    }
+
+    function renderCoachTab() {
+      document.getElementById('coach-data-pill').textContent = `${workoutLogs.length} sets analyzed`;
+      const listEl = document.getElementById('coach-suggestions-list');
+
+      const suggestions = [
+        {
+          title: 'Drop-Set Velocity Threshold',
+          body: 'When concentric velocity drops by 20% or more across a 15-rep block, drop 1 stack pin (5 kg) on the next settlement pause to maintain peak power output.',
+          actionLabel: 'Apply +2.5 kg Progression',
+          deltaKg: 2.5
+        },
+        {
+          title: 'Eccentric Control Optimization',
+          body: 'Maintain a 2.0–2.5 second controlled lowering phase between 25 cm and 10 cm ToF height to maximize mechanical tension without triggering early settlement.',
+          actionLabel: 'Apply +5.0 kg Overload',
+          deltaKg: 5.0
+        }
+      ];
+
+      listEl.innerHTML = suggestions.map((s, i) => `
+        <div class="glass-card rounded-3xl p-5 space-y-3">
+          <h3 class="text-sm font-extrabold text-white">${escapeHtml(s.title)}</h3>
+          <p class="text-xs text-zinc-300 leading-relaxed">${escapeHtml(s.body)}</p>
+          <button
+            type="button"
+            onclick="applyCoachSuggestion(${s.deltaKg})"
+            class="bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-200 text-xs font-bold px-4 py-2 rounded-xl cursor-pointer"
+          >
+            ${escapeHtml(s.actionLabel)}
+          </button>
+        </div>
+      `).join('');
+    }
+
+    async function applyCoachSuggestion(deltaKg) {
+      const cards = splitConfig[selectedSplitDay] || [];
+      if (cards.length > 0) {
+        cards[0].weight = Number(cards[0].weight || 20) + deltaKg;
+        await saveSplitConfigToFirebase();
+      } else {
+        showToast('Add a machine to your split first.', 'error');
+      }
+    }
+
+    function populateProfileForm() {
+      document.getElementById('profile-display-name').textContent = userProfile.name || 'Numan Ansari';
+      document.getElementById('profile-display-sub').textContent = `${userProfile.goal || 'Hypertrophy'} • ${userProfile.weight || 72} kg Bodyweight`;
+
+      document.getElementById('prof-name').value = userProfile.name || 'Numan Ansari';
+      document.getElementById('prof-weight').value = userProfile.weight || 72;
+      document.getElementById('prof-level').value = userProfile.level || 'Intermediate';
+      document.getElementById('prof-goal').value = userProfile.goal || 'Hypertrophy';
+
+      const machines = getAllMachines();
+      const prContainer = document.getElementById('profile-pr-fields');
+      prContainer.innerHTML = machines.map(m => {
+        const val = (userProfile.prs && userProfile.prs[m] !== undefined) ? userProfile.prs[m] : 30;
+        return `
+          <div>
+            <label class="text-zinc-400 block mb-1">${escapeHtml(m)} PR (kg)</label>
+            <input data-pr-machine="${escapeAttr(m)}" type="number" step="2.5" value="${val}" class="prof-pr-input w-full bg-black/60 border border-rose-500/25 rounded-xl px-3.5 py-2 text-white focus:outline-none focus:border-rose-500" />
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function saveUserProfile(event) {
+      event.preventDefault();
+      userProfile.name = document.getElementById('prof-name').value.trim() || 'Numan Ansari';
+      userProfile.weight = Number(document.getElementById('prof-weight').value || 72);
+      userProfile.level = document.getElementById('prof-level').value;
+      userProfile.goal = document.getElementById('prof-goal').value;
+
+      if (!userProfile.prs) userProfile.prs = {};
+      document.querySelectorAll('.prof-pr-input').forEach(inp => {
+        const m = inp.dataset.prMachine;
+        if (m) userProfile.prs[m] = Number(inp.value || 0);
+      });
+
+      try {
+        await fbRequest('/userProfile', 'PUT', userProfile);
+        populateProfileForm();
+        showToast('Athlete profile saved!');
+      } catch (err) {
+        showToast(`Failed to save profile: ${err.message}`, 'error');
+      }
+    }
+
+    // =========================================================================
+    // FAST 1-SECOND REALTIME HEARTBEAT & STATUS POLLER (/deviceStatus)
+    // =========================================================================
+    let isPollingDeviceStatus = false;
+    async function pollRealtimeDeviceStatus() {
+      if (isPollingDeviceStatus) return;
+      isPollingDeviceStatus = true;
+      const dot = document.getElementById('header-conn-dot');
+      const txt = document.getElementById('header-conn-text');
+      try {
+        const statusData = await fbRequest('/deviceStatus');
+        if (statusData && typeof statusData === 'object') {
+          deviceStatus = statusData;
+        } else {
+          deviceStatus = { online: false, lastSeenServer: 0, uptimeMs: 0 };
+        }
+
+        const heartbeatKey = `${deviceStatus.lastSeenServer || 0}_${deviceStatus.uptimeMs || 0}`;
+        if (deviceStatus.online && (deviceStatus.lastSeenServer > 0 || deviceStatus.uptimeMs > 0)) {
+          if (heartbeatKey !== lastKnownHeartbeatKey) {
+            lastKnownHeartbeatKey = heartbeatKey;
+            lastHeartbeatObservedLocalMs = Date.now();
+          }
+        } else {
+          lastKnownHeartbeatKey = '';
+          lastHeartbeatObservedLocalMs = 0;
+        }
+
+        const isDeviceOnline = Boolean(deviceStatus.online) &&
+          lastHeartbeatObservedLocalMs > 0 &&
+          (Date.now() - lastHeartbeatObservedLocalMs <= DEVICE_ONLINE_TIMEOUT_MS);
+
+        if (dot) {
+          dot.className = isDeviceOnline
+            ? 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'
+            : 'w-2 h-2 rounded-full bg-rose-500';
+        }
+        if (txt) {
+          txt.textContent = isDeviceOnline ? 'Device Online' : 'Device Offline';
+        }
+
+        if (activeTab === 'demo') renderDemoTab();
+      } catch (err) {
+        if (lastHeartbeatObservedLocalMs === 0 || (Date.now() - lastHeartbeatObservedLocalMs > DEVICE_ONLINE_TIMEOUT_MS)) {
+          if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          if (txt) txt.textContent = 'Device Offline';
+        }
+      } finally {
+        isPollingDeviceStatus = false;
+      }
+    }
+
+    async function syncAllFirebase(manual = false) {
+      const dot = document.getElementById('header-conn-dot');
+      const txt = document.getElementById('header-conn-text');
+      try {
+        const [workoutsData, splitData, profileData, sessionData] = await Promise.all([
+          fbRequest('/workouts'),
+          fbRequest('/splitConfig'),
+          fbRequest('/userProfile'),
+          fbRequest('/activeSession')
+        ]);
+
+        if (workoutsData && typeof workoutsData === 'object') {
+          workoutLogs = Object.keys(workoutsData).map(k => ({ id: k, ...workoutsData[k] }));
+        } else {
+          workoutLogs = [];
+        }
+
+        if (splitData && typeof splitData === 'object') {
+          splitConfig = { ...DEFAULT_SPLIT, ...splitData };
+        }
+        if (profileData && typeof profileData === 'object') {
+          userProfile = { ...DEFAULT_PROFILE, ...profileData };
+        }
+        if (sessionData && typeof sessionData === 'object') {
+          activeSession = { ...activeSession, ...sessionData };
+        }
+
+        await pollRealtimeDeviceStatus();
+
+        renderHomeTab();
+        renderSplitTab();
+        if (activeTab === 'coach') renderCoachTab();
+        if (activeTab === 'profile') populateProfileForm();
+        if (activeTab === 'demo') renderDemoTab();
+
+        if (manual) {
+          const isDeviceOnline = Boolean(deviceStatus && deviceStatus.online) &&
+            lastHeartbeatObservedLocalMs > 0 &&
+            (Date.now() - lastHeartbeatObservedLocalMs <= DEVICE_ONLINE_TIMEOUT_MS);
+          showToast(isDeviceOnline ? 'ESP32 Device is Online' : 'ESP32 Device is Offline');
+        }
+      } catch (err) {
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        if (txt) txt.textContent = 'Device Offline';
+        if (manual) showToast(`Sync failed: ${err.message}`, 'error');
+      }
+    }
+
+    // =========================================================================
+    // RENDER TAB 5: DEMO (1s REALTIME UPDATE PANEL + LATEST VBT SET DATA)
+    // =========================================================================
+    function renderDemoTab() {
+      const rtDot = document.getElementById('demo-rt-dot');
+      const rtReps = document.getElementById('demo-rt-reps');
+      const rtStage = document.getElementById('demo-rt-stage');
+      const rtQueue = document.getElementById('demo-rt-queue');
+      const rtPin = document.getElementById('demo-rt-pin');
+
+      const isDeviceOnline = Boolean(deviceStatus && deviceStatus.online) &&
+        lastHeartbeatObservedLocalMs > 0 &&
+        (Date.now() - lastHeartbeatObservedLocalMs <= DEVICE_ONLINE_TIMEOUT_MS);
+
+      if (rtDot) {
+        rtDot.className = isDeviceOnline
+          ? 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping'
+          : 'w-2.5 h-2.5 rounded-full bg-rose-500';
+      }
+
+      if (rtReps) {
+        const curReps = Number((deviceStatus && deviceStatus.reps) || 0);
+        const tgtReps = Number((deviceStatus && deviceStatus.targetReps) || 15);
+        rtReps.textContent = `${curReps} / ${tgtReps}`;
+      }
+
+      if (rtStage) {
+        const stageVal = Number((deviceStatus && deviceStatus.stage) || 0);
+        rtStage.textContent = `Stage ${stageVal} • Automated Drop-Set`;
+      }
+
+      if (rtQueue) {
+        rtQueue.textContent = (deviceStatus && deviceStatus.taskQueue)
+          ? deviceStatus.taskQueue
+          : (isDeviceOnline ? 'Counting Reps' : 'Device Offline');
+      }
+
+      if (rtPin) {
+        const pinState = (deviceStatus && deviceStatus.pinStatus) ? String(deviceStatus.pinStatus).toUpperCase() : 'REMOVED';
+        rtPin.textContent = pinState;
+        rtPin.className = pinState.includes('INSERT')
+          ? 'text-sm font-extrabold text-emerald-400 mt-1.5 block'
+          : 'text-sm font-extrabold text-rose-400 mt-1.5 block';
+      }
+
+      const container = document.getElementById('demo-vbt-container');
+      const subEl = document.getElementById('demo-set-subtitle');
+      if (!container) return;
+
+      if (!Array.isArray(workoutLogs) || workoutLogs.length === 0) {
+        if (subEl) subEl.innerHTML = 'Fetched live from Firebase <code class="text-rose-300">/workouts</code>';
+        container.innerHTML =
+          '<div class="rounded-2xl bg-black/50 border border-rose-500/20 p-6 text-center text-xs text-zinc-400">' +
+          'No VBT set records found in Firebase <code class="text-rose-300">/workouts</code> yet.' +
+          '</div>';
+        return;
+      }
+
+      const latest = workoutLogs[workoutLogs.length - 1];
+      if (subEl) {
+        subEl.textContent = `${latest.machine || 'Pec Deck'} • Set #${latest.setNumber || 1} (${latest.weightKg || 25} kg)`;
+      }
+
+      const rows = [
+        { label: 'Mean Velocity (Average speed)', value: `${Number(latest.meanVelocityMs ?? 0).toFixed(2)} m/s` },
+        { label: 'Peak Velocity (Maximum speed)', value: `${Number(latest.peakVelocityMs ?? 0).toFixed(2)} m/s` },
+        { label: 'Eccentric Velocity (Lowering speed)', value: `${Number(latest.eccentricVelocityMs ?? 0).toFixed(2)} m/s` },
+        { label: 'Velocity Loss', value: `${Math.round(Number(latest.velocityLossPct ?? 0))}%` },
+        { label: 'Range of Motion (ROM)', value: `${Math.round(Number(latest.avgRomMm ?? 0))} mm` },
+        { label: 'Repetition Count', value: `${Number(latest.reps ?? 0)} reps` },
+        { label: 'Rep Duration', value: `${Number(latest.avgRepDurationSec ?? 0).toFixed(2)} sec` },
+        { label: 'Estimated Power', value: `${Math.round(Number(latest.estimatedPowerW ?? 0))} W` },
+        { label: 'Time Under Tension (Estimated)', value: `${Number(latest.timeUnderTensionSec ?? 0).toFixed(1)} sec` },
+        { label: 'Fatigue Indicator', value: escapeHtml(latest.fatigueIndicator || 'Low fatigue (Optimal)') }
+      ];
+
+      let html = '<div class="divide-y divide-rose-500/15 rounded-2xl bg-black/50 border border-rose-500/20 px-4">';
+      for (let i = 0; i < rows.length; i++) {
+        html +=
+          '<div class="py-3 flex items-center justify-between gap-3 text-xs">' +
+          '<span class="text-zinc-300 font-medium">' + rows[i].label + '</span>' +
+          '<span class="text-white font-extrabold text-right">' + rows[i].value + '</span>' +
+          '</div>';
+      }
+      html += '</div>';
+      container.innerHTML = html;
+    }
+
+    // =========================================================================
+    // SAFE ESCAPING & APP BOOTSTRAP
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // Live set timer updater
+    liveTimerHandle = setInterval(() => {
+      const timerEl = document.getElementById('home-live-timer');
+      if (!timerEl) return;
+      if (!activeSession || !activeSession.active || !activeSession.startedAt) {
+        timerEl.textContent = '00:00';
+        return;
+      }
+      const elapsedSec = Math.max(0, Math.floor((Date.now() - Number(activeSession.startedAt)) / 1000));
+      const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+      const secs = String(elapsedSec % 60).padStart(2, '0');
+      timerEl.textContent = `${mins}:${secs}`;
+    }, 1000);
+
+    // Initial render & background polling (1s real-time status + 6s full sync)
+    switchTab('home');
+    populateProfileForm();
+    renderHomeTab();
+    renderSplitTab();
+    syncAllFirebase(false);
+    setInterval(() => pollRealtimeDeviceStatus(), 1000);
+    setInterval(() => syncAllFirebase(false), 6000);
+  </script>
+</body>
+</html>
